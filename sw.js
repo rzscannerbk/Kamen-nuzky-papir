@@ -1,5 +1,5 @@
 // Offline mezipaměť pro hru. Při každé změně zvyš číslo verze.
-const CACHE = 'knp-v1';
+const CACHE = 'knp-v2';
 const FILES = ['./', './index.html', './manifest.webmanifest', './icon-192.png', './icon-512.png'];
 
 self.addEventListener('install', e => {
