@@ -45,7 +45,7 @@ section{flex:1;min-height:0;display:flex;flex-direction:column;align-items:cente
 .stamp span{font-size:24px;font-weight:700}
 .stamp.win{color:#1d7a3a;border-color:#1d7a3a}
 .stamp.draw{color:var(--pencil);border-color:var(--pencil)}
-.stamp.pop{animation:pop .25s ease-out}
+.stamp.pop,.ring.pop{animation:pop .25s ease-out}
 @keyframes pop{from{transform:scale(1.4)}}
 .bigbtn{font-size:38px;font-weight:700;padding:4px 34px 8px;min-height:60px;border:4px solid var(--red);border-radius:10px;background:var(--red);color:#fff}
 .smallbtn{font-size:22px;font-weight:700;padding:2px 16px;min-height:44px;border:2.5px solid var(--red);border-radius:8px;background:var(--paper);color:var(--red)}
@@ -63,6 +63,13 @@ section{flex:1;min-height:0;display:flex;flex-direction:column;align-items:cente
 .mbtn:disabled{opacity:.4}
 .note{font-size:20px;color:var(--red);min-height:22px;text-align:center;line-height:1.1}
 .or{font-size:20px;color:var(--pencil);text-align:center}
+.ring{position:relative;width:210px;height:210px;border-radius:50%;background:var(--paper);display:flex;flex-direction:column;align-items:center;justify-content:center;color:var(--red)}
+.ring svg{position:absolute;inset:0;width:100%;height:100%;transform:rotate(-90deg)}
+.ring .track{fill:none;stroke:#e9c9c4;stroke-width:5;stroke-dasharray:3 9;stroke-linecap:round}
+.ring .prog{fill:none;stroke:var(--red);stroke-width:9;stroke-linecap:round;stroke-dasharray:553;animation:ring 3000ms linear forwards}
+@keyframes ring{from{stroke-dashoffset:0}to{stroke-dashoffset:553}}
+.ring b{position:relative;font-size:64px;line-height:1}
+.ring span{position:relative;font-size:26px;font-weight:700}
 .hidden{display:none!important}
 </style>
 </head>
@@ -295,7 +302,14 @@ function render(force) {
   }
   else if (ph === 'ready') c.innerHTML = stamp('Pozor!', 'už to začne');
   else if (ph === 'count') c.innerHTML = stamp(Math.ceil((COUNT - t) / 1000), 'připrav se');
-  else if (ph === 'pick') c.innerHTML = stamp('TEĎ!', `zbývají ${Math.ceil((END - t) / 1000)} s`);
+  else if (ph === 'pick') {
+    // kroužek kolem TEĎ! se plynule vyprazdňuje; záporné zpoždění drží animaci v čase i po překreslení
+    const el = Math.max(0, t - COUNT);
+    c.innerHTML = `<div class="ring${newPhase ? ' pop' : ''}"><svg viewBox="0 0 200 200" aria-hidden="true">` +
+      `<circle class="track" cx="100" cy="100" r="88"/>` +
+      `<circle class="prog" cx="100" cy="100" r="88" style="animation-delay:-${el}ms"/></svg>` +
+      `<b>TEĎ!</b><span>${Math.ceil((END - t) / 1000)} s</span></div>`;
+  }
 }
 setInterval(() => render(false), 80);
 
@@ -322,7 +336,7 @@ async function createRoom() {
     const ref = fs.doc(db, 'rooms', code);
     if ((await fs.getDoc(ref)).exists()) continue;
     await fs.setDoc(ref, { host: uid, created: Date.now(), round: 0, startAt: null,
-      players: { [uid]: { name: myName(), ready: false } }, picks: {} });
+      players: { [uid]: { name: nameIn.value.trim().slice(0, 14), ready: false } }, picks: {} });
     return listen(code);
   }
   throw err('Nepodařilo se vytvořit hru, zkus to znovu.');
@@ -335,7 +349,7 @@ async function joinRoom(code) {
     if (!s.exists()) throw err('Hra s tímto kódem neexistuje.');
     const p = s.data().players || {};
     if (!p[uid] && Object.keys(p).length >= 2) throw err('Tahle hra už je plná.');
-    tx.update(ref, { [`players.${uid}`]: { name: myName(), ready: false } });
+    tx.update(ref, { [`players.${uid}`]: { name: nameIn.value.trim().slice(0, 14), ready: false } });
   });
   listen(code);
 }
@@ -353,7 +367,7 @@ function onRoom(d) {
   const players = d.players || {};
   const oppId = Object.keys(players).find(x => x !== uid);
   S.oppPresent = !!oppId;
-  S.oppName = oppId ? players[oppId].name : 'Soupeř';
+  S.oppName = (oppId && players[oppId].name && players[oppId].name !== 'Já') ? players[oppId].name : 'Soupeř';
   S.oppReady = !!(oppId && players[oppId].ready);
   S.meReady = !!(players[uid] && players[uid].ready);
   if (d.round !== S.round) { S.round = d.round; S.myPick = null; }
